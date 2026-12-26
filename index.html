@@ -306,8 +306,9 @@
     var MAX_MESSAGES = 300;
     var LS_NICK = 'cfp2p_nick';
     // 固定社区：所有人打开就进入同一个社区，无需输入社区名称。
-    // 该值只用于生成 MQTT 话题，不对用户展示；保持不变可让新旧版本仍能互通。
-    var FIXED_COMMUNITY = 'Chat From P2P';
+    // 该值只用于生成 MQTT 话题，不对用户展示。
+    // 更换该值 = 换一个全新的房间（旧房间的残留消息与在线状态不会带过来）。
+    var FIXED_COMMUNITY = 'HappyChat Community 2026';
 
     var encoder = new TextEncoder();
     var decoder = new TextDecoder();
