@@ -304,8 +304,6 @@
     var CLEANUP_INTERVAL = 5000;
     var MAX_MESSAGES = 300;
     var LS_NICK = 'cfp2p_nick';
-    var LS_DEV = 'cfp2p_device_id';
-    // 固定社区：所有人打开就进入同一个社区，无需输入社区名称
     // 固定社区：所有人打开就进入同一个社区，无需输入社区名称。
     // 该值只用于生成 MQTT 话题，不对用户展示；保持不变可让新旧版本仍能互通。
     var FIXED_COMMUNITY = 'Chat From P2P';
@@ -612,12 +610,8 @@
     };
 
     // ==================== 应用状态 ====================
-    // 每个标签页使用独立身份：localStorage 在同源多标签间共享，会导致多开时互相看不见
-    var deviceId = sessionStorage.getItem(LS_DEV);
-    if (!deviceId) {
-        deviceId = randId();
-        sessionStorage.setItem(LS_DEV, deviceId);
-    }
+    // 每次打开页面都用新身份：同浏览器多开标签（含"复制标签页"）时各自独立，不会互相看不见
+    var deviceId = randId();
 
     var nickname = localStorage.getItem(LS_NICK) || '';
     var joined = false;
