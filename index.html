@@ -230,19 +230,12 @@
                 <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 11H7v-2h10v2zm0-3H7V8h10v2z"/></svg>
             </div>
             <div class="join-title">Chat From P2P</div>
-            <div class="join-sub">输入昵称和社区名称，和好友一起聊天<br>不用真名，跨网络也能聊</div>
+            <div class="join-sub">输入昵称，直接进入社区聊天<br>不用真名，跨网络也能聊</div>
 
             <div class="field">
                 <label for="nickInput">昵称</label>
                 <input id="nickInput" type="text" maxlength="20" placeholder="昵称（不用真名）"
-                       autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
-            </div>
-
-            <div class="field">
-                <label for="communityInput">社区名称</label>
-                <input id="communityInput" type="text" maxlength="30" placeholder="社区名称"
                        autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-                <div class="helper">大家输入相同的社区名称就能互相看到并聊天</div>
             </div>
 
             <button class="btn-primary" id="joinBtn">进入社区</button>
@@ -308,8 +301,9 @@
     var CLEANUP_INTERVAL = 5000;
     var MAX_MESSAGES = 300;
     var LS_NICK = 'cfp2p_nick';
-    var LS_COMM = 'cfp2p_community';
     var LS_DEV = 'cfp2p_device_id';
+    // 固定社区：所有人打开就进入同一个社区，无需输入社区名称
+    var FIXED_COMMUNITY = 'Chat From P2P';
 
     var encoder = new TextEncoder();
     var decoder = new TextDecoder();
@@ -620,7 +614,6 @@
     }
 
     var nickname = localStorage.getItem(LS_NICK) || '';
-    var community = localStorage.getItem(LS_COMM) || '';
     var joined = false;
     var msgTopic = '';
     var presTopic = '';
@@ -640,7 +633,6 @@
     var joinPage = $('joinPage');
     var chatPage = $('chatPage');
     var nickInput = $('nickInput');
-    var communityInput = $('communityInput');
     var joinBtn = $('joinBtn');
     var joinStatus = $('joinStatus');
     var headerTitle = $('headerTitle');
@@ -659,7 +651,6 @@
 
     // 预填上次输入
     nickInput.value = nickname;
-    communityInput.value = community;
 
     var toastTimer = null;
     function toast(text) {
@@ -921,7 +912,7 @@
     // ==================== 进入 / 退出社区 ====================
     function enterCommunity() {
         joined = true;
-        var key = fnv1a64(community);
+        var key = fnv1a64(FIXED_COMMUNITY);
         msgTopic = TOPIC_PREFIX + key + '/msg';
         presTopic = TOPIC_PREFIX + key + '/presence';
 
@@ -935,7 +926,7 @@
         autoResize();
         updateSendBtn();
 
-        headerTitle.textContent = community + ' · 社区';
+        headerTitle.textContent = '社区聊天';
         headerStatus.textContent = '连接中…';
         connDot.classList.remove('connected', 'disconnected');
 
@@ -978,7 +969,6 @@
     joinBtn.addEventListener('click', function () {
         joinStatus.textContent = '';
         var n = nickInput.value.trim();
-        var c = communityInput.value.trim();
         if (!n) {
             joinStatus.textContent = '请输入昵称';
             nickInput.focus();
@@ -989,34 +979,19 @@
             nickInput.focus();
             return;
         }
-        if (!c) {
-            joinStatus.textContent = '请输入社区名称';
-            communityInput.focus();
-            return;
-        }
-        if (c.length > 30) {
-            joinStatus.textContent = '社区名称最多 30 个字符';
-            communityInput.focus();
-            return;
-        }
         nickname = n;
-        community = c;
         localStorage.setItem(LS_NICK, n);
-        localStorage.setItem(LS_COMM, c);
         enterCommunity();
     });
 
     nickInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); communityInput.focus(); }
-    });
-    communityInput.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); joinBtn.click(); }
     });
 
     // ==================== 菜单与弹层内容 ====================
     menuBtn.addEventListener('click', function () {
         var body = el('div', '');
-        openSheet(community + ' · 社区', body, [
+        openSheet('社区聊天', body, [
             { label: '社区成员', onClick: showMembers },
             { label: '修改昵称', onClick: showEditNickname },
             { label: '退出社区', cls: 'danger', onClick: confirmLeave },
@@ -1065,7 +1040,7 @@
         }
 
         if (online.length === 0 && offline.length === 0) {
-            body.appendChild(el('div', 'sheet-empty', '暂无其他成员\n确保大家都输入了相同的社区名称'));
+            body.appendChild(el('div', 'sheet-empty', '暂无其他成员\n等有人打开 App 就能一起聊天了'));
         }
 
         openSheet('社区成员', body, [{ label: '关闭', cls: 'cancel' }]);
@@ -1117,7 +1092,7 @@
     }
 
     function confirmLeave() {
-        var body = el('div', 'sheet-empty', '退出后将离开「' + community + '」社区，聊天记录不会保留。');
+        var body = el('div', 'sheet-empty', '退出后将离开社区聊天，聊天记录不会保留。');
         openSheet('退出社区？', body, [
             { label: '退出社区', cls: 'danger', onClick: leaveCommunity },
             { label: '取消', cls: 'cancel' }
