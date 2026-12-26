@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Chat From P2P">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#7B61FF">
+<title>Chat From P2P · 社区聊天</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    :root {
+        --bg: #F4F3FA;
+        --surface: #FFFFFF;
+        --primary: #7B61FF;
+        --primary-2: #9B7BFF;
+        --text: #1C1B1F;
+        --muted: #6B6880;
+        --faint: #A09DB5;
+        --border: #E6E3F0;
+        --online: #22C55E;
+        --warn: #F59E0B;
+        --danger: #E5484D;
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+        height: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', 'Segoe UI', Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        overflow: hidden;
+        overscroll-behavior: none;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    .app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+
+    .page { display: none; flex: 1; min-height: 0; flex-direction: column; }
+    .page.active { display: flex; }
+
+    /* ========== 加入页 ========== */
+    .join-page { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .join-inner {
+        width: 100%; max-width: 440px; margin: auto;
+        padding: calc(40px + var(--safe-top)) 24px calc(32px + var(--safe-bottom));
+        display: flex; flex-direction: column;
+    }
+    .logo {
+        width: 88px; height: 88px; border-radius: 26px; margin: 0 auto 22px;
+        background: linear-gradient(135deg, #7B61FF 0%, #FF6B9D 100%);
+        display: flex; align-items: center; justify-content: center;
+        box-shadow: 0 10px 28px rgba(123, 97, 255, .32);
+    }
+    .logo svg { width: 44px; height: 44px; fill: #fff; }
+    .join-title { font-size: 26px; font-weight: 800; text-align: center; letter-spacing: .2px; }
+    .join-sub { font-size: 15px; color: var(--muted); text-align: center; margin-top: 8px; line-height: 1.5; }
+
+    .field { margin-top: 20px; }
+    .field:first-of-type { margin-top: 30px; }
+    .field label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 7px; padding-left: 2px; }
+    .field input {
+        width: 100%; height: 52px; border-radius: 14px; border: 1.5px solid var(--border);
+        background: var(--surface); padding: 0 16px; font-size: 16px; color: var(--text);
+        outline: none; font-family: inherit; transition: border-color .15s, box-shadow .15s;
+    }
+    .field input::placeholder { color: #B4B1C6; }
+    .field input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(123, 97, 255, .14); }
+    .helper { font-size: 12px; color: var(--muted); margin-top: 7px; line-height: 1.5; padding-left: 2px; }
+
+    .btn-primary {
+        width: 100%; height: 52px; border-radius: 14px; border: none; margin-top: 26px;
+        background: linear-gradient(135deg, #7B61FF 0%, #9B7BFF 100%);
+        color: #fff; font-size: 17px; font-weight: 600; font-family: inherit; cursor: pointer;
+        box-shadow: 0 6px 18px rgba(123, 97, 255, .3);
+        transition: transform .1s, opacity .15s;
+    }
+    .btn-primary:active { transform: scale(.98); }
+    .btn-primary:disabled { opacity: .6; }
+    .join-status { min-height: 22px; margin-top: 14px; font-size: 13px; color: var(--danger); text-align: center; line-height: 1.5; }
+    .join-tip { margin-top: 22px; font-size: 12px; color: var(--faint); text-align: center; line-height: 1.6; }
+
+    /* ========== 聊天页 ========== */
+    .chat-header {
+        flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+        padding: calc(10px + var(--safe-top)) 10px 10px 16px;
+        background: var(--surface); border-bottom: 1px solid var(--border);
+        box-shadow: 0 1px 6px rgba(28, 27, 31, .04);
+        position: relative; z-index: 5;
+    }
+    .header-main { min-width: 0; }
+    .header-title { font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 68vw; }
+    .header-sub { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 12.5px; color: var(--muted); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); flex-shrink: 0; transition: background .2s; }
+    .dot.connected { background: var(--online); }
+    .dot.disconnected { background: var(--danger); }
+    .icon-btn {
+        width: 40px; height: 40px; border-radius: 50%; border: none; background: transparent;
+        display: flex; align-items: center; justify-content: center; color: var(--muted);
+        cursor: pointer; flex-shrink: 0;
+    }
+    .icon-btn:active { background: #F1EFF8; }
+    .icon-btn svg { width: 22px; height: 22px; fill: currentColor; }
+
+    .chat-body { position: relative; flex: 1; min-height: 0; display: flex; }
+    .messages {
+        flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+        padding: 12px 0 10px; scroll-behavior: smooth;
+    }
+    .empty {
+        position: absolute; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; text-align: center; padding: 32px;
+        pointer-events: none;
+    }
+    .empty svg { width: 72px; height: 72px; fill: #C9C5DC; margin-bottom: 16px; }
+    .empty-title { font-size: 16px; color: var(--muted); font-weight: 500; }
+    .empty-sub { font-size: 13.5px; color: var(--faint); margin-top: 6px; }
+
+    .msg-row { display: flex; align-items: flex-end; gap: 8px; padding: 5px 12px; }
+    .msg-row.me { justify-content: flex-end; }
+    .avatar {
+        width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center;
+        color: #fff; font-size: 15px; font-weight: 600; user-select: none;
+    }
+    .msg-col { max-width: 78%; display: flex; flex-direction: column; min-width: 0; }
+    .msg-row.me .msg-col { align-items: flex-end; }
+    .msg-name { font-size: 12px; color: var(--muted); margin: 0 4px 3px; }
+    .bubble {
+        padding: 9px 13px; border-radius: 18px; font-size: 16px; line-height: 1.42;
+        word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap;
+        animation: pop .16s ease;
+    }
+    @keyframes pop { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: none; } }
+    .msg-row.other .bubble {
+        background: var(--surface); color: var(--text); border-bottom-left-radius: 6px;
+        box-shadow: 0 1px 3px rgba(28, 27, 31, .07);
+    }
+    .msg-row.me .bubble {
+        background: linear-gradient(135deg, #7B61FF 0%, #8E6BFF 100%); color: #fff;
+        border-bottom-right-radius: 6px; box-shadow: 0 2px 8px rgba(123, 97, 255, .26);
+    }
+    .msg-time { font-size: 11px; color: var(--faint); margin: 3px 4px 0; }
+
+    .composer {
+        flex-shrink: 0; display: flex; align-items: flex-end; gap: 8px;
+        padding: 8px 12px calc(8px + var(--safe-bottom));
+        background: var(--surface); border-top: 1px solid var(--border);
+    }
+    .composer textarea {
+        flex: 1; resize: none; border: 1.5px solid var(--border); background: #F6F5FB;
+        border-radius: 22px; padding: 11px 16px; font-size: 16px; line-height: 1.35;
+        max-height: 110px; outline: none; font-family: inherit; color: var(--text);
+        transition: border-color .15s, background .15s;
+    }
+    .composer textarea:focus { border-color: var(--primary); background: #fff; }
+    .composer textarea::placeholder { color: #B4B1C6; }
+    .send-btn {
+        width: 44px; height: 44px; border-radius: 50%; border: none; flex-shrink: 0;
+        background: linear-gradient(135deg, #7B61FF 0%, #9B7BFF 100%); color: #fff;
+        display: flex; align-items: center; justify-content: center; cursor: pointer;
+        box-shadow: 0 2px 8px rgba(123, 97, 255, .35); transition: transform .1s, opacity .15s;
+    }
+    .send-btn:active { transform: scale(.94); }
+    .send-btn:disabled { opacity: .45; box-shadow: none; }
+    .send-btn svg { width: 21px; height: 21px; fill: currentColor; margin-left: -1px; }
+
+    /* ========== 底部弹层 ========== */
+    .sheet-mask {
+        position: fixed; inset: 0; z-index: 100; background: rgba(20, 16, 40, .42);
+        display: none; align-items: flex-end; justify-content: center;
+        -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+    }
+    .sheet-mask.show { display: flex; }
+    .sheet {
+        width: 100%; max-width: 480px; max-height: 78vh; display: flex; flex-direction: column;
+        background: var(--surface); border-radius: 22px 22px 0 0;
+        padding: 6px 0 calc(12px + var(--safe-bottom));
+        animation: slideUp .22s ease;
+    }
+    @keyframes slideUp { from { transform: translateY(40px); opacity: .6; } to { transform: none; opacity: 1; } }
+    .sheet-title { font-size: 17px; font-weight: 700; padding: 16px 20px 8px; flex-shrink: 0; }
+    .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 12px 4px; }
+    .sheet-section { font-size: 12px; font-weight: 600; color: var(--faint); padding: 10px 10px 4px; }
+    .sheet-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 12px; }
+    .sheet-item .avatar { width: 32px; height: 32px; font-size: 14px; }
+    .sheet-item .name { flex: 1; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sheet-item .tag { font-size: 12px; color: var(--faint); flex-shrink: 0; }
+    .sheet-item .tag.on { color: var(--online); }
+    .sheet-empty { padding: 14px 10px 18px; font-size: 14px; color: var(--muted); text-align: center; line-height: 1.6; }
+    .sheet-btn {
+        display: block; width: calc(100% - 32px); margin: 10px 16px 0; height: 50px;
+        border-radius: 14px; border: none; font-size: 16px; font-weight: 600; font-family: inherit;
+        background: #F4F3FA; color: var(--text); cursor: pointer; transition: transform .1s;
+    }
+    .sheet-btn:active { transform: scale(.98); }
+    .sheet-btn.primary { background: linear-gradient(135deg, #7B61FF 0%, #9B7BFF 100%); color: #fff; }
+    .sheet-btn.danger { color: var(--danger); background: #FFF1F1; }
+    .sheet-btn.cancel { color: var(--muted); }
+    .sheet-btn[disabled] { opacity: .55; }
+
+    .edit-input {
+        width: calc(100% - 16px); margin: 4px 8px 6px; height: 50px; border-radius: 14px;
+        border: 1.5px solid var(--border); background: var(--surface); padding: 0 15px;
+        font-size: 16px; color: var(--text); outline: none; font-family: inherit;
+    }
+    .edit-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(123, 97, 255, .14); }
+    .edit-err { min-height: 18px; font-size: 12.5px; color: var(--danger); margin: 0 20px; }
+
+    .toast {
+        position: fixed; left: 50%; bottom: calc(86px + var(--safe-bottom)); z-index: 200;
+        transform: translateX(-50%) translateY(8px); opacity: 0; pointer-events: none;
+        background: rgba(28, 27, 31, .88); color: #fff; padding: 9px 16px; border-radius: 20px;
+        font-size: 14px; white-space: nowrap; transition: opacity .18s, transform .18s;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="app">
+
+    <!-- 加入页 -->
+    <section class="page join-page active" id="joinPage">
+        <div class="join-inner">
+            <div class="logo">
+                <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 11H7v-2h10v2zm0-3H7V8h10v2z"/></svg>
+            </div>
+            <div class="join-title">Chat From P2P</div>
+            <div class="join-sub">输入昵称和社区名称，和好友一起聊天<br>不用真名，跨网络也能聊</div>
+
+            <div class="field">
+                <label for="nickInput">昵称</label>
+                <input id="nickInput" type="text" maxlength="20" placeholder="昵称（不用真名）"
+                       autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
+            </div>
+
+            <div class="field">
+                <label for="communityInput">社区名称</label>
+                <input id="communityInput" type="text" maxlength="30" placeholder="社区名称"
+                       autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+                <div class="helper">大家输入相同的社区名称就能互相看到并聊天</div>
+            </div>
+
+            <button class="btn-primary" id="joinBtn">进入社区</button>
+            <div class="join-status" id="joinStatus"></div>
+            <div class="join-tip">聊天通过公共服务器中转，请勿发送隐私或敏感信息<br>使用期间请保持本页面在前台</div>
+        </div>
+    </section>
+
+    <!-- 聊天页 -->
+    <section class="page chat-page" id="chatPage">
+        <header class="chat-header">
+            <div class="header-main">
+                <div class="header-title" id="headerTitle">社区聊天</div>
+                <div class="header-sub">
+                    <span class="dot" id="connDot"></span>
+                    <span id="headerStatus">连接中…</span>
+                </div>
+            </div>
+            <button class="icon-btn" id="menuBtn" aria-label="更多">
+                <svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+            </button>
+        </header>
+
+        <div class="chat-body">
+            <div class="messages" id="messages"></div>
+            <div class="empty" id="emptyState">
+                <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 11H7v-2h10v2zm0-3H7V8h10v2z"/></svg>
+                <div class="empty-title">欢迎来到社区聊天</div>
+                <div class="empty-sub">发送第一条消息开始聊天吧</div>
+            </div>
+        </div>
+
+        <footer class="composer">
+            <textarea id="msgInput" rows="1" maxlength="500" placeholder="输入消息…" enterkeyhint="send"></textarea>
+            <button class="send-btn" id="sendBtn" aria-label="发送" disabled>
+                <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+            </button>
+        </footer>
+    </section>
+
+</div>
+
+<!-- 底部弹层 -->
+<div class="sheet-mask" id="sheetMask">
+    <div class="sheet">
+        <div class="sheet-title" id="sheetTitle"></div>
+        <div class="sheet-body" id="sheetBody"></div>
+        <div id="sheetActions"></div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+    'use strict';
+
+    // ==================== 常量与工具 ====================
+    var BROKER_WSS = 'wss://broker.emqx.io:8084/mqtt';
+    var TOPIC_PREFIX = 'cfp2p/v1/';
+    var PRESENCE_INTERVAL = 8000;
+    var PEER_TIMEOUT = 30000;
+    var CLEANUP_INTERVAL = 5000;
+    var MAX_MESSAGES = 300;
+    var LS_NICK = 'cfp2p_nick';
+    var LS_COMM = 'cfp2p_community';
+    var LS_DEV = 'cfp2p_device_id';
+
+    var encoder = new TextEncoder();
+    var decoder = new TextDecoder();
+
+    function $(id) { return document.getElementById(id); }
+
+    function el(tag, cls, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined && text !== null) e.textContent = text;
+        return e;
+    }
+
+    function randId() {
+        var s = '';
+        var chars = 'abcdef0123456789';
+        var rnd;
+        if (window.crypto && crypto.getRandomValues) {
+            rnd = new Uint8Array(16);
+            crypto.getRandomValues(rnd);
+        } else {
+            rnd = [];
+            for (var i = 0; i < 16; i++) rnd.push(Math.floor(Math.random() * 256));
+        }
+        for (var j = 0; j < rnd.length; j++) s += chars[rnd[j] % 16];
+        return s;
+    }
+
+    /**
+     * FNV-1a 64 位哈希（纯 32 位运算实现，兼容旧版 iOS）
+     * 与 Android 端 P2PChatManager.communityKey 保持一致，输出 16 位小写 hex
+     */
+    function fnv1a64(str) {
+        var bytes = encoder.encode(str.trim());
+        var hi = 0xcbf29ce4 >>> 0;
+        var lo = 0x84222325 >>> 0;
+        for (var i = 0; i < bytes.length; i++) {
+            lo = (lo ^ bytes[i]) >>> 0;
+            var p = lo * 0x1b3;
+            var newLo = p % 4294967296;
+            var carry = Math.floor(p / 4294967296);
+            hi = (hi * 0x1b3 + lo * 0x100 + carry) % 4294967296;
+            lo = newLo;
+        }
+        var h = hi.toString(16);
+        var l = lo.toString(16);
+        while (h.length < 8) h = '0' + h;
+        while (l.length < 8) l = '0' + l;
+        return h + l;
+    }
+
+    function formatTime(ts) {
+        var d = new Date(ts);
+        var h = d.getHours();
+        var m = d.getMinutes();
+        return (h < 10 ? '0' + h : h) + ':' + (m < 10 ? '0' + m : m);
+    }
+
+    var AVATAR_COLORS = ['#7B61FF', '#FF6B9D', '#4ECDC4', '#FF9F43', '#5B8DEF', '#E56B6F', '#36B37E', '#B36BFF'];
+    function avatarColor(id) {
+        var h = 0;
+        for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+        return AVATAR_COLORS[h % AVATAR_COLORS.length];
+    }
+
+    function firstChar(name) {
+        var s = (name || '?').trim();
+        return s ? Array.from(s)[0].toUpperCase() : '?';
+    }
+
+    // ==================== 极简 MQTT 3.1.1 over WebSocket ====================
+    function encodeVarLen(len) {
+        var out = [];
+        do {
+            var b = len % 128;
+            len = Math.floor(len / 128);
+            if (len > 0) b |= 128;
+            out.push(b);
+        } while (len > 0);
+        return out;
+    }
+
+    function strBytes(s) {
+        var b = encoder.encode(s);
+        var out = new Uint8Array(2 + b.length);
+        out[0] = (b.length >> 8) & 0xff;
+        out[1] = b.length & 0xff;
+        out.set(b, 2);
+        return out;
+    }
+
+    function buildPacket(header, body) {
+        var lenBytes = encodeVarLen(body.length);
+        var out = new Uint8Array(1 + lenBytes.length + body.length);
+        out[0] = header;
+        out.set(lenBytes, 1);
+        out.set(body, 1 + lenBytes.length);
+        return out;
+    }
+
+    function MqttClient(url, clientId) {
+        this.url = url;
+        this.clientId = clientId;
+        this.ws = null;
+        this.buf = new Uint8Array(0);
+        this.connected = false;
+        this.packetId = 0;
+        this.pingTimer = null;
+        this.lastRecv = 0;
+        this.onConnect = null;
+        this.onClose = null;
+        this.onMessage = null;
+    }
+
+    MqttClient.prototype.connect = function () {
+        var self = this;
+        var ws;
+        try {
+            ws = new WebSocket(this.url, 'mqtt');
+        } catch (e) {
+            setTimeout(function () { self._fireClose(); }, 0);
+            return;
+        }
+        this.ws = ws;
+        ws.binaryType = 'arraybuffer';
+
+        ws.onopen = function () {
+            if (self.ws !== ws) return;
+            self.lastRecv = Date.now();
+            // CONNECT：协议名 MQTT / 级别 4 / cleanSession / keepalive 60s
+            var proto = strBytes('MQTT');
+            var cid = strBytes(self.clientId);
+            var body = new Uint8Array(proto.length + 4 + cid.length);
+            body.set(proto, 0);
+            body[proto.length] = 4;
+            body[proto.length + 1] = 0x02;
+            body[proto.length + 2] = 0;
+            body[proto.length + 3] = 60;
+            body.set(cid, proto.length + 4);
+            self._send(buildPacket(0x10, body));
+        };
+
+        ws.onmessage = function (ev) {
+            if (self.ws !== ws) return;
+            self.lastRecv = Date.now();
+            if (typeof ev.data === 'string') return;
+            var chunk = new Uint8Array(ev.data);
+            var merged = new Uint8Array(self.buf.length + chunk.length);
+            merged.set(self.buf, 0);
+            merged.set(chunk, self.buf.length);
+            self.buf = merged;
+            self._parse();
+        };
+
+        ws.onerror = function () { /* 随后会触发 onclose */ };
+
+        ws.onclose = function () {
+            if (self.ws !== ws) return;
+            self._stopPing();
+            self.connected = false;
+            self.ws = null;
+            self._fireClose();
+        };
+    };
+
+    MqttClient.prototype._fireClose = function () {
+        var cb = this.onClose;
+        this.onClose = null;
+        if (cb) cb();
+    };
+
+    MqttClient.prototype._send = function (bytes) {
+        if (this.ws && this.ws.readyState === 1) {
+            try { this.ws.send(bytes); } catch (e) { /* ignore */ }
+        }
+    };
+
+    MqttClient.prototype._parse = function () {
+        while (true) {
+            var buf = this.buf;
+            if (buf.length < 2) return;
+            var mult = 1, len = 0, i = 1, byte;
+            do {
+                if (i >= buf.length) return;
+                byte = buf[i++];
+                len += (byte & 127) * mult;
+                mult *= 128;
+                if (mult > 128 * 128 * 128 * 128) { this._forceClose(); return; }
+            } while (byte & 128);
+            var total = i + len;
+            if (buf.length < total) return;
+            var header = buf[0];
+            var body = buf.subarray(i, total);
+            this.buf = buf.slice(total);
+            this._handle(header, body);
+        }
+    };
+
+    MqttClient.prototype._handle = function (header, body) {
+        var type = header >> 4;
+        if (type === 2) {
+            // CONNACK
+            if (body.length >= 2 && body[1] === 0) {
+                this.connected = true;
+                this._startPing();
+                if (this.onConnect) this.onConnect();
+            } else {
+                this._forceClose();
+            }
+        } else if (type === 3) {
+            // PUBLISH
+            if (body.length < 2) return;
+            var tlen = (body[0] << 8) | body[1];
+            if (body.length < 2 + tlen) return;
+            var topic = decoder.decode(body.subarray(2, 2 + tlen));
+            var qos = (header >> 1) & 3;
+            var pos = 2 + tlen;
+            if (qos > 0) {
+                if (body.length < pos + 2) return;
+                var pid = (body[pos] << 8) | body[pos + 1];
+                pos += 2;
+                if (qos === 1) this._send(new Uint8Array([0x40, 0x02, pid >> 8, pid & 0xff]));
+            }
+            var payload = decoder.decode(body.subarray(pos));
+            if (this.onMessage) this.onMessage(topic, payload);
+        }
+        // SUBACK / PINGRESP 等无需处理
+    };
+
+    MqttClient.prototype._nextId = function () {
+        this.packetId = (this.packetId % 65535) + 1;
+        return this.packetId;
+    };
+
+    MqttClient.prototype.subscribe = function (topic) {
+        if (!this.connected) return;
+        var pid = this._nextId();
+        var tb = strBytes(topic);
+        var body = new Uint8Array(4 + tb.length);
+        body[0] = pid >> 8;
+        body[1] = pid & 0xff;
+        body.set(tb, 2);
+        body[2 + tb.length] = 0; // QoS 0
+        this._send(buildPacket(0x82, body));
+    };
+
+    MqttClient.prototype.publish = function (topic, text) {
+        if (!this.connected) return false;
+        var tb = strBytes(topic);
+        var payload = encoder.encode(text);
+        var body = new Uint8Array(tb.length + payload.length);
+        body.set(tb, 0);
+        body.set(payload, tb.length);
+        this._send(buildPacket(0x30, body));
+        return true;
+    };
+
+    MqttClient.prototype._startPing = function () {
+        var self = this;
+        this._stopPing();
+        this.pingTimer = setInterval(function () {
+            if (!self.connected) return;
+            if (Date.now() - self.lastRecv > 70000) {
+                self._forceClose();
+                return;
+            }
+            self._send(new Uint8Array([0xc0, 0x00]));
+        }, 25000);
+    };
+
+    MqttClient.prototype._stopPing = function () {
+        if (this.pingTimer) {
+            clearInterval(this.pingTimer);
+            this.pingTimer = null;
+        }
+    };
+
+    MqttClient.prototype._forceClose = function () {
+        var ws = this.ws;
+        if (ws) {
+            try { ws.close(); } catch (e) { /* ignore */ }
+        } else {
+            this._fireClose();
+        }
+    };
+
+    MqttClient.prototype.close = function () {
+        this.onClose = null;
+        this.onConnect = null;
+        this.onMessage = null;
+        this._stopPing();
+        this.connected = false;
+        var ws = this.ws;
+        this.ws = null;
+        if (ws) {
+            try {
+                if (ws.readyState === 1) ws.send(new Uint8Array([0xe0, 0x00]));
+            } catch (e) { /* ignore */ }
+            try { ws.close(); } catch (e) { /* ignore */ }
+        }
+    };
+
+    // ==================== 应用状态 ====================
+    var deviceId = localStorage.getItem(LS_DEV);
+    if (!deviceId) {
+        deviceId = randId();
+        localStorage.setItem(LS_DEV, deviceId);
+    }
+
+    var nickname = localStorage.getItem(LS_NICK) || '';
+    var community = localStorage.getItem(LS_COMM) || '';
+    var joined = false;
+    var msgTopic = '';
+    var presTopic = '';
+
+    var mqtt = null;
+    var reconnectTimer = null;
+    var reconnectDelay = 1000;
+    var presenceTimer = null;
+    var cleanupTimer = null;
+
+    var peers = new Map();       // id -> { id, nick, lastSeen, online }
+    var processed = new Set();   // 已处理消息 id
+    var processedQueue = [];
+    var hasMessages = false;
+
+    // DOM 引用
+    var joinPage = $('joinPage');
+    var chatPage = $('chatPage');
+    var nickInput = $('nickInput');
+    var communityInput = $('communityInput');
+    var joinBtn = $('joinBtn');
+    var joinStatus = $('joinStatus');
+    var headerTitle = $('headerTitle');
+    var headerStatus = $('headerStatus');
+    var connDot = $('connDot');
+    var messagesEl = $('messages');
+    var emptyState = $('emptyState');
+    var msgInput = $('msgInput');
+    var sendBtn = $('sendBtn');
+    var menuBtn = $('menuBtn');
+    var sheetMask = $('sheetMask');
+    var sheetTitle = $('sheetTitle');
+    var sheetBody = $('sheetBody');
+    var sheetActions = $('sheetActions');
+    var toastEl = $('toast');
+
+    // 预填上次输入
+    nickInput.value = nickname;
+    communityInput.value = community;
+
+    var toastTimer = null;
+    function toast(text) {
+        toastEl.textContent = text;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2000);
+    }
+
+    // ==================== 弹层 ====================
+    function openSheet(title, bodyNode, actions) {
+        sheetTitle.textContent = title;
+        sheetBody.innerHTML = '';
+        if (bodyNode) sheetBody.appendChild(bodyNode);
+        sheetActions.innerHTML = '';
+        (actions || []).forEach(function (a) {
+            var b = el('button', 'sheet-btn ' + (a.cls || ''), a.label);
+            b.addEventListener('click', function () {
+                if (a.keepOpen) {
+                    a.onClick();
+                } else {
+                    closeSheet();
+                    if (a.onClick) a.onClick();
+                }
+            });
+            sheetActions.appendChild(b);
+        });
+        sheetMask.classList.add('show');
+    }
+
+    function closeSheet() {
+        sheetMask.classList.remove('show');
+    }
+
+    sheetMask.addEventListener('click', function (e) {
+        if (e.target === sheetMask) closeSheet();
+    });
+
+    // ==================== 连接管理 ====================
+    function setStatus(state) {
+        connDot.classList.remove('connected', 'disconnected');
+        if (state === 'connected') {
+            connDot.classList.add('connected');
+            updateHeaderCount();
+        } else if (state === 'connecting') {
+            headerStatus.textContent = '连接中…';
+        } else {
+            connDot.classList.add('disconnected');
+            headerStatus.textContent = '连接已断开，正在重连…';
+        }
+    }
+
+    function onlinePeersCount() {
+        var now = Date.now();
+        var n = 0;
+        peers.forEach(function (p) {
+            if (p.online && now - p.lastSeen < PEER_TIMEOUT) n++;
+        });
+        return n;
+    }
+
+    function updateHeaderCount() {
+        headerStatus.textContent = (onlinePeersCount() + 1) + ' 位成员在线';
+    }
+
+    function connectMqtt() {
+        if (!joined) return;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+
+        var client = new MqttClient(BROKER_WSS, 'cfp2p_' + deviceId + '_' + randId().slice(0, 4));
+        mqtt = client;
+
+        client.onConnect = function () {
+            if (mqtt !== client) return;
+            reconnectDelay = 1000;
+            client.subscribe(msgTopic);
+            client.subscribe(presTopic);
+            publishPresence();
+            setStatus('connected');
+        };
+
+        client.onMessage = function (topic, payload) {
+            if (mqtt !== client) return;
+            handleIncoming(payload);
+        };
+
+        client.onClose = function () {
+            if (mqtt !== client) return;
+            if (!joined) return;
+            setStatus('disconnected');
+            reconnectTimer = setTimeout(function () {
+                if (joined) connectMqtt();
+            }, reconnectDelay);
+            reconnectDelay = Math.min(reconnectDelay * 2, 8000);
+        };
+
+        setStatus('connecting');
+        client.connect();
+    }
+
+    function publishPresence() {
+        if (!mqtt || !mqtt.connected || !joined) return;
+        mqtt.publish(presTopic, JSON.stringify({
+            t: 'presence',
+            id: deviceId,
+            nick: nickname,
+            ts: Date.now()
+        }));
+    }
+
+    function cleanupPeers() {
+        var now = Date.now();
+        var changed = false;
+        peers.forEach(function (p) {
+            if (p.online && now - p.lastSeen > PEER_TIMEOUT) {
+                p.online = false;
+                changed = true;
+            }
+        });
+        if (changed && mqtt && mqtt.connected) updateHeaderCount();
+    }
+
+    // ==================== 消息处理 ====================
+    function handleIncoming(payload) {
+        var obj;
+        try { obj = JSON.parse(payload); } catch (e) { return; }
+        if (!obj || typeof obj !== 'object') return;
+
+        if (obj.t === 'msg') {
+            var id = obj.id || '';
+            if (!id || processed.has(id)) return;
+            rememberProcessed(id);
+            appendMessage({
+                id: id,
+                from: obj.from || '',
+                nick: obj.nick || '成员',
+                text: String(obj.text === undefined || obj.text === null ? '' : obj.text),
+                ts: Number(obj.ts) || Date.now()
+            }, false);
+        } else if (obj.t === 'presence') {
+            var pid = obj.id || '';
+            if (!pid || pid === deviceId) return;
+            var peer = peers.get(pid);
+            if (!peer) {
+                peer = { id: pid, nick: '', lastSeen: 0, online: false };
+                peers.set(pid, peer);
+            }
+            peer.nick = obj.nick || '成员';
+            peer.lastSeen = Date.now();
+            peer.online = true;
+            if (mqtt && mqtt.connected) updateHeaderCount();
+        } else if (obj.t === 'leave') {
+            var lid = obj.id || '';
+            var lp = peers.get(lid);
+            if (lp && lp.online) {
+                lp.online = false;
+                if (mqtt && mqtt.connected) updateHeaderCount();
+            }
+        }
+    }
+
+    function rememberProcessed(id) {
+        processed.add(id);
+        processedQueue.push(id);
+        while (processedQueue.length > 800) {
+            processed.delete(processedQueue.shift());
+        }
+    }
+
+    function appendMessage(m, scroll) {
+        if (!hasMessages) {
+            hasMessages = true;
+            emptyState.style.display = 'none';
+        }
+
+        var isMe = m.from === deviceId;
+        var row = el('div', 'msg-row ' + (isMe ? 'me' : 'other'));
+
+        if (!isMe) {
+            var avatar = el('div', 'avatar', firstChar(m.nick));
+            avatar.style.background = avatarColor(m.from || m.nick);
+            row.appendChild(avatar);
+        }
+
+        var col = el('div', 'msg-col');
+        if (!isMe) {
+            col.appendChild(el('div', 'msg-name', m.nick));
+        }
+        col.appendChild(el('div', 'bubble', m.text));
+        col.appendChild(el('div', 'msg-time', formatTime(m.ts)));
+        row.appendChild(col);
+
+        messagesEl.appendChild(row);
+        while (messagesEl.children.length > MAX_MESSAGES) {
+            messagesEl.removeChild(messagesEl.firstChild);
+        }
+        if (scroll !== false) scrollToBottom();
+    }
+
+    function scrollToBottom() {
+        requestAnimationFrame(function () {
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        });
+    }
+
+    // ==================== 发送 ====================
+    function sendMessage() {
+        var text = msgInput.value.trim();
+        if (!text) return;
+        if (!mqtt || !mqtt.connected) {
+            toast('未连接，正在重连，请稍后再试');
+            return;
+        }
+        var id = randId() + Date.now().toString(36);
+        var ts = Date.now();
+        rememberProcessed(id);
+        var ok = mqtt.publish(msgTopic, JSON.stringify({
+            t: 'msg',
+            id: id,
+            from: deviceId,
+            nick: nickname,
+            text: text,
+            ts: ts
+        }));
+        if (!ok) {
+            toast('发送失败，请稍后再试');
+            return;
+        }
+        msgInput.value = '';
+        autoResize();
+        updateSendBtn();
+        appendMessage({ id: id, from: deviceId, nick: nickname, text: text, ts: ts }, true);
+    }
+
+    function autoResize() {
+        msgInput.style.height = 'auto';
+        msgInput.style.height = Math.min(msgInput.scrollHeight, 110) + 'px';
+    }
+
+    function updateSendBtn() {
+        sendBtn.disabled = msgInput.value.trim().length === 0;
+    }
+
+    msgInput.addEventListener('input', function () {
+        autoResize();
+        updateSendBtn();
+    });
+
+    msgInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+
+    sendBtn.addEventListener('click', sendMessage);
+
+    // ==================== 进入 / 退出社区 ====================
+    function enterCommunity() {
+        joined = true;
+        var key = fnv1a64(community);
+        msgTopic = TOPIC_PREFIX + key + '/msg';
+        presTopic = TOPIC_PREFIX + key + '/presence';
+
+        peers.clear();
+        processed.clear();
+        processedQueue = [];
+        hasMessages = false;
+        messagesEl.innerHTML = '';
+        emptyState.style.display = '';
+        msgInput.value = '';
+        autoResize();
+        updateSendBtn();
+
+        headerTitle.textContent = community + ' · 社区';
+        headerStatus.textContent = '连接中…';
+        connDot.classList.remove('connected', 'disconnected');
+
+        joinPage.classList.remove('active');
+        chatPage.classList.add('active');
+
+        reconnectDelay = 1000;
+        connectMqtt();
+
+        clearInterval(presenceTimer);
+        clearInterval(cleanupTimer);
+        presenceTimer = setInterval(publishPresence, PRESENCE_INTERVAL);
+        cleanupTimer = setInterval(cleanupPeers, CLEANUP_INTERVAL);
+    }
+
+    function leaveCommunity() {
+        joined = false;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        clearInterval(presenceTimer);
+        clearInterval(cleanupTimer);
+
+        var old = mqtt;
+        mqtt = null;
+        if (old) {
+            if (old.connected) {
+                try {
+                    old.publish(presTopic, JSON.stringify({ t: 'leave', id: deviceId }));
+                } catch (e) { /* ignore */ }
+            }
+            setTimeout(function () { old.close(); }, 200);
+        }
+
+        peers.clear();
+        chatPage.classList.remove('active');
+        joinPage.classList.add('active');
+        closeSheet();
+    }
+
+    joinBtn.addEventListener('click', function () {
+        joinStatus.textContent = '';
+        var n = nickInput.value.trim();
+        var c = communityInput.value.trim();
+        if (!n) {
+            joinStatus.textContent = '请输入昵称';
+            nickInput.focus();
+            return;
+        }
+        if (n.length > 20) {
+            joinStatus.textContent = '昵称最多 20 个字符';
+            nickInput.focus();
+            return;
+        }
+        if (!c) {
+            joinStatus.textContent = '请输入社区名称';
+            communityInput.focus();
+            return;
+        }
+        if (c.length > 30) {
+            joinStatus.textContent = '社区名称最多 30 个字符';
+            communityInput.focus();
+            return;
+        }
+        nickname = n;
+        community = c;
+        localStorage.setItem(LS_NICK, n);
+        localStorage.setItem(LS_COMM, c);
+        enterCommunity();
+    });
+
+    nickInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); communityInput.focus(); }
+    });
+    communityInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); joinBtn.click(); }
+    });
+
+    // ==================== 菜单与弹层内容 ====================
+    menuBtn.addEventListener('click', function () {
+        var body = el('div', '');
+        openSheet(community + ' · 社区', body, [
+            { label: '社区成员', onClick: showMembers },
+            { label: '修改昵称', onClick: showEditNickname },
+            { label: '退出社区', cls: 'danger', onClick: confirmLeave },
+            { label: '取消', cls: 'cancel' }
+        ]);
+    });
+
+    function showMembers() {
+        var now = Date.now();
+        var list = [];
+        peers.forEach(function (p) {
+            list.push({
+                id: p.id,
+                nick: p.nick,
+                online: p.online && now - p.lastSeen < PEER_TIMEOUT,
+                lastSeen: p.lastSeen
+            });
+        });
+        list.sort(function (a, b) {
+            if (a.online !== b.online) return a.online ? -1 : 1;
+            return b.lastSeen - a.lastSeen;
+        });
+
+        var online = list.filter(function (p) { return p.online; });
+        var offline = list.filter(function (p) { return !p.online; });
+
+        var body = el('div', '');
+
+        function addItem(id, name, isMe, isOnline) {
+            var item = el('div', 'sheet-item');
+            var av = el('div', 'avatar', firstChar(name));
+            av.style.background = avatarColor(id || name);
+            item.appendChild(av);
+            item.appendChild(el('div', 'name', isMe ? name + '（我）' : name));
+            item.appendChild(el('span', 'tag' + (isOnline ? ' on' : ''), isOnline ? '在线' : '离线'));
+            body.appendChild(item);
+        }
+
+        body.appendChild(el('div', 'sheet-section', '在线成员（' + (online.length + 1) + '）'));
+        addItem(deviceId, nickname, true, true);
+        online.forEach(function (p) { addItem(p.id, p.nick, false, true); });
+
+        if (offline.length > 0) {
+            body.appendChild(el('div', 'sheet-section', '离线成员（' + offline.length + '）'));
+            offline.forEach(function (p) { addItem(p.id, p.nick, false, false); });
+        }
+
+        if (online.length === 0 && offline.length === 0) {
+            body.appendChild(el('div', 'sheet-empty', '暂无其他成员\n确保大家都输入了相同的社区名称'));
+        }
+
+        openSheet('社区成员', body, [{ label: '关闭', cls: 'cancel' }]);
+    }
+
+    function showEditNickname() {
+        var body = el('div', '');
+        var input = el('input', 'edit-input');
+        input.type = 'text';
+        input.maxLength = 20;
+        input.value = nickname;
+        input.placeholder = '昵称（不用真名）';
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('autocapitalize', 'off');
+        input.setAttribute('spellcheck', 'false');
+        var err = el('div', 'edit-err', '');
+        body.appendChild(input);
+        body.appendChild(err);
+
+        function save() {
+            var v = input.value.trim();
+            if (!v) {
+                err.textContent = '昵称不能为空';
+                input.focus();
+                return;
+            }
+            if (v.length > 20) {
+                err.textContent = '昵称最多 20 个字符';
+                input.focus();
+                return;
+            }
+            nickname = v;
+            localStorage.setItem(LS_NICK, v);
+            nickInput.value = v;
+            publishPresence();
+            closeSheet();
+            toast('昵称已更新');
+        }
+
+        openSheet('修改昵称', body, [
+            { label: '保存', cls: 'primary', keepOpen: true, onClick: save },
+            { label: '取消', cls: 'cancel' }
+        ]);
+
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); save(); }
+        });
+        setTimeout(function () { input.focus(); }, 120);
+    }
+
+    function confirmLeave() {
+        var body = el('div', 'sheet-empty', '退出后将离开「' + community + '」社区，聊天记录不会保留。');
+        openSheet('退出社区？', body, [
+            { label: '退出社区', cls: 'danger', onClick: leaveCommunity },
+            { label: '取消', cls: 'cancel' }
+        ]);
+    }
+
+    // ==================== 生命周期 ====================
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && joined) {
+            if (mqtt && mqtt.connected) {
+                publishPresence();
+                updateHeaderCount();
+            } else {
+                if (mqtt) {
+                    try { mqtt.close(); } catch (e) { /* ignore */ }
+                    mqtt = null;
+                }
+                clearTimeout(reconnectTimer);
+                connectMqtt();
+            }
+        }
+    });
+
+    function sendLeaveBeacon() {
+        if (joined && mqtt && mqtt.connected) {
+            try {
+                mqtt.publish(presTopic, JSON.stringify({ t: 'leave', id: deviceId }));
+            } catch (e) { /* ignore */ }
+        }
+    }
+    window.addEventListener('pagehide', sendLeaveBeacon);
+    window.addEventListener('beforeunload', sendLeaveBeacon);
+
+    // 输入框初始状态
+    autoResize();
+    updateSendBtn();
+})();
+</script>
+</body>
+</html>
