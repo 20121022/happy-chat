@@ -799,6 +799,7 @@
             var id = obj.id || '';
             if (!id || processed.has(id)) return;
             rememberProcessed(id);
+            var stick = isNearBottom();
             appendMessage({
                 id: id,
                 from: obj.from || '',
@@ -806,7 +807,7 @@
                 nick: obj.nick || '成员',
                 text: String(obj.text === undefined || obj.text === null ? '' : obj.text),
                 ts: Number(obj.ts) || Date.now()
-            }, true);
+            }, stick);
         } else if (obj.t === 'presence') {
             var pid = obj.id || '';
             if (!pid || pid === sessionId) return;
@@ -951,6 +952,11 @@
         requestAnimationFrame(function () {
             messagesEl.scrollTop = messagesEl.scrollHeight;
         });
+    }
+
+    /** 是否已经贴在底部：正在往上翻历史时不打断用户 */
+    function isNearBottom() {
+        return messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
     }
 
     // ==================== 发送 ====================
