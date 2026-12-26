@@ -820,6 +820,7 @@
             peer.lastSeen = Date.now();
             peer.online = true;
             if (mqtt && mqtt.connected) updateHeaderCount();
+            schedulePeersSave();
         } else if (obj.t === 'leave') {
             var lid = obj.id || '';
             var lp = peers.get(lid);
@@ -892,11 +893,8 @@
     function scrollKey() { return 'cfp2p_scroll_v1_' + roomKey; }
 
     function schedulePersist() {
-        if (persistTimer) return;
-        persistTimer = setTimeout(function () {
-            persistTimer = null;
-            saveHistory();
-        }, 400);
+        // 立即写入：避免用户发完消息马上关页面导致记录丢失
+        saveHistory();
     }
 
     function saveHistory() {
@@ -928,6 +926,40 @@
             var fromBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
             localStorage.setItem(scrollKey(), String(Math.max(0, Math.round(fromBottom))));
         } catch (e) { /* ignore */ }
+    }
+
+    // ---- 成员记录（谁来过这个房间，离线也保留）----
+    function peersKey() { return 'cfp2p_peers_v1_' + roomKey; }
+
+    function savePeers() {
+        if (!roomKey) return;
+        try {
+            var arr = [];
+            peers.forEach(function (p) {
+                if (!p.id) return;
+                arr.push({ id: p.id, nick: p.nick || '成员', lastSeen: p.lastSeen || 0 });
+            });
+            arr.sort(function (a, b) { return b.lastSeen - a.lastSeen; });
+            localStorage.setItem(peersKey(), JSON.stringify(arr.slice(0, 100)));
+        } catch (e) { /* ignore */ }
+    }
+
+    var peersSaveTimer = null;
+    function schedulePeersSave() {
+        if (peersSaveTimer) return;
+        peersSaveTimer = setTimeout(function () {
+            peersSaveTimer = null;
+            savePeers();
+        }, 800);
+    }
+
+    function loadPeers() {
+        if (!roomKey) return [];
+        try {
+            var raw = localStorage.getItem(peersKey());
+            var arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
     }
 
     function restoreScroll() {
@@ -1021,6 +1053,16 @@
         presTopic = TOPIC_PREFIX + key + '/presence';
 
         peers.clear();
+        // 先把"来过这个房间的人"恢复出来（离线状态），再等在线心跳更新
+        loadPeers().forEach(function (p) {
+            if (!p || !p.id) return;
+            peers.set(p.id, {
+                id: p.id,
+                nick: p.nick || '成员',
+                lastSeen: p.lastSeen || 0,
+                online: false
+            });
+        });
         processed.clear();
         processedQueue = [];
         hasMessages = false;
@@ -1239,8 +1281,14 @@
             } catch (e) { /* ignore */ }
         }
     }
-    window.addEventListener('pagehide', sendLeaveBeacon);
-    window.addEventListener('beforeunload', sendLeaveBeacon);
+    function persistAll() {
+        saveHistory();
+        saveScroll();
+        savePeers();
+        sendLeaveBeacon();
+    }
+    window.addEventListener('pagehide', persistAll);
+    window.addEventListener('beforeunload', persistAll);
 
     // 输入框初始状态
     autoResize();
