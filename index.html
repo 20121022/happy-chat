@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Chat From P2P">
+<meta name="apple-mobile-web-app-title" content="HappyChat">
 <meta name="format-detection" content="telephone=no">
 <meta name="theme-color" content="#7B61FF">
-<title>Chat From P2P · 社区聊天</title>
+<title>HappyChat · 社区聊天</title>
 <style>
     * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -229,7 +229,7 @@
             <div class="logo">
                 <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 11H7v-2h10v2zm0-3H7V8h10v2z"/></svg>
             </div>
-            <div class="join-title">Chat From P2P</div>
+            <div class="join-title">HappyChat</div>
             <div class="join-sub">输入昵称，直接进入社区聊天<br>不用真名，跨网络也能聊</div>
 
             <div class="field">
@@ -303,6 +303,8 @@
     var LS_NICK = 'cfp2p_nick';
     var LS_DEV = 'cfp2p_device_id';
     // 固定社区：所有人打开就进入同一个社区，无需输入社区名称
+    // 固定社区：所有人打开就进入同一个社区，无需输入社区名称。
+    // 该值只用于生成 MQTT 话题，不对用户展示；保持不变可让新旧版本仍能互通。
     var FIXED_COMMUNITY = 'Chat From P2P';
 
     var encoder = new TextEncoder();
@@ -607,10 +609,11 @@
     };
 
     // ==================== 应用状态 ====================
-    var deviceId = localStorage.getItem(LS_DEV);
+    // 每个标签页使用独立身份：localStorage 在同源多标签间共享，会导致多开时互相看不见
+    var deviceId = sessionStorage.getItem(LS_DEV);
     if (!deviceId) {
         deviceId = randId();
-        localStorage.setItem(LS_DEV, deviceId);
+        sessionStorage.setItem(LS_DEV, deviceId);
     }
 
     var nickname = localStorage.getItem(LS_NICK) || '';
