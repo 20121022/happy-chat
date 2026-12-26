@@ -195,6 +195,13 @@
     .sheet-item .name { flex: 1; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sheet-item .tag { font-size: 12px; color: var(--faint); flex-shrink: 0; }
     .sheet-item .tag.on { color: var(--online); }
+    .sheet-del {
+        width: 26px; height: 26px; border-radius: 50%; border: none; flex-shrink: 0;
+        background: #F1EFF8; color: var(--muted); font-size: 17px; line-height: 1;
+        display: flex; align-items: center; justify-content: center; cursor: pointer;
+        font-family: inherit; padding: 0;
+    }
+    .sheet-del:active { background: #FFF1F1; color: var(--danger); }
     .sheet-empty { padding: 14px 10px 18px; font-size: 14px; color: var(--muted); text-align: center; line-height: 1.6; }
     .sheet-btn {
         display: block; width: calc(100% - 32px); margin: 10px 16px 0; height: 50px;
@@ -1152,6 +1159,7 @@
         openSheet('社区聊天', body, [
             { label: '社区成员', onClick: showMembers },
             { label: '修改昵称', onClick: showEditNickname },
+            { label: '清空本机记录', onClick: confirmClear },
             { label: '退出社区', cls: 'danger', onClick: confirmLeave },
             { label: '取消', cls: 'cancel' }
         ]);
@@ -1185,6 +1193,17 @@
             item.appendChild(av);
             item.appendChild(el('div', 'name', isMe ? name + '（我）' : name));
             item.appendChild(el('span', 'tag' + (isOnline ? ' on' : ''), isOnline ? '在线' : '离线'));
+
+            // 非自己的成员可以单独删除（清理残留名单）
+            if (!isMe) {
+                var del = el('button', 'sheet-del', '×');
+                del.setAttribute('aria-label', '删除该成员');
+                del.addEventListener('click', function (ev) {
+                    ev.stopPropagation();
+                    removePeer(id, name);
+                });
+                item.appendChild(del);
+            }
             body.appendChild(item);
         }
 
@@ -1204,8 +1223,30 @@
         openSheet('社区成员', body, [{ label: '关闭', cls: 'cancel' }]);
     }
 
-    function showEditNickname() {
-        var body = el('div', '');
+    /** 删除某个成员记录（清理残留名单用） */
+    function removePeer(id, name) {
+        peers.delete(id);
+        savePeers();
+        toast('已删除 ' + name);
+        showMembers();
+    }
+
+    /** 清空本机的聊天记录与成员记录（不影响别人） */
+    function clearLocalData() {
+        try {
+            localStorage.removeItem(historyKey());
+            localStorage.removeItem(peersKey());
+        } catch (e) { /* ignore */ }
+        msgStore = [];
+        peers.clear();
+        hasMessages = false;
+        messagesEl.innerHTML = '';
+        emptyState.style.display = '';
+        updateHeaderCount();
+        toast('本机记录已清空');
+    }
+
+    function showEditNickname() {        var body = el('div', '');
         var input = el('input', 'edit-input');
         input.type = 'text';
         input.maxLength = 20;
@@ -1249,8 +1290,15 @@
         setTimeout(function () { input.focus(); }, 120);
     }
 
-    function confirmLeave() {
-        var body = el('div', 'sheet-empty', '退出后将离开社区聊天，聊天记录不会保留。');
+    function confirmClear() {
+        var body = el('div', 'sheet-empty', '将清除本机的聊天记录和成员名单（只影响这台设备，不影响别人）。');
+        openSheet('清空本机记录？', body, [
+            { label: '清空', cls: 'danger', onClick: clearLocalData },
+            { label: '取消', cls: 'cancel' }
+        ]);
+    }
+
+    function confirmLeave() {        var body = el('div', 'sheet-empty', '退出后将离开社区聊天，聊天记录不会保留。');
         openSheet('退出社区？', body, [
             { label: '退出社区', cls: 'danger', onClick: leaveCommunity },
             { label: '取消', cls: 'cancel' }
