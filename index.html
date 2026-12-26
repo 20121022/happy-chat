@@ -305,6 +305,9 @@
     var CLEANUP_INTERVAL = 5000;
     var MAX_MESSAGES = 300;
     var LS_NICK = 'cfp2p_nick';
+    var LS_UID = 'cfp2p_uid';
+    var LS_LOGOUT = 'cfp2p_logout';
+    var MSG_STORE_LIMIT = 300;
     // 固定社区：所有人打开就进入同一个社区，无需输入社区名称。
     // 该值只用于生成 MQTT 话题，不对用户展示。
     // 更换该值 = 换一个全新的房间（旧房间的残留消息与在线状态不会带过来）。
@@ -612,8 +615,18 @@
     };
 
     // ==================== 应用状态 ====================
-    // 每次打开页面都用新身份：同浏览器多开标签（含"复制标签页"）时各自独立，不会互相看不见
-    var deviceId = randId();
+    // 会话身份：每次打开页面都不同，保证同一浏览器多开标签时各自独立、能互相看到
+    var sessionId = randId();
+    // 持久身份：用于判断历史记录里哪条是自己发的（关掉网页再打开也能认出）
+    var myUid = localStorage.getItem(LS_UID);
+    if (!myUid) {
+        myUid = randId();
+        localStorage.setItem(LS_UID, myUid);
+    }
+    // 当前房间标识：本地聊天记录与滚动位置按房间分开存
+    var roomKey = '';
+    var msgStore = [];
+    var persistTimer = null;
 
     var nickname = localStorage.getItem(LS_NICK) || '';
     var joined = false;
@@ -723,7 +736,7 @@
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
 
-        var client = new MqttClient(BROKER_WSS, 'cfp2p_' + deviceId + '_' + randId().slice(0, 4));
+        var client = new MqttClient(BROKER_WSS, 'cfp2p_' + sessionId + '_' + randId().slice(0, 4));
         mqtt = client;
 
         client.onConnect = function () {
@@ -758,7 +771,7 @@
         if (!mqtt || !mqtt.connected || !joined) return;
         mqtt.publish(presTopic, JSON.stringify({
             t: 'presence',
-            id: deviceId,
+            id: sessionId,
             nick: nickname,
             ts: Date.now()
         }));
@@ -789,13 +802,14 @@
             appendMessage({
                 id: id,
                 from: obj.from || '',
+                sid: obj.sid || null,
                 nick: obj.nick || '成员',
                 text: String(obj.text === undefined || obj.text === null ? '' : obj.text),
                 ts: Number(obj.ts) || Date.now()
-            }, false);
+            }, true);
         } else if (obj.t === 'presence') {
             var pid = obj.id || '';
-            if (!pid || pid === deviceId) return;
+            if (!pid || pid === sessionId) return;
             var peer = peers.get(pid);
             if (!peer) {
                 peer = { id: pid, nick: '', lastSeen: 0, online: false };
@@ -823,13 +837,19 @@
         }
     }
 
-    function appendMessage(m, scroll) {
+    /** 是否是自己发的：实时消息按会话 id 判断（多标签也准确），历史消息回退到持久身份 */
+    function isMyMessage(m) {
+        if (m.sid) return m.sid === sessionId;
+        return m.from === myUid;
+    }
+
+    function renderMessage(m, scroll) {
         if (!hasMessages) {
             hasMessages = true;
             emptyState.style.display = 'none';
         }
 
-        var isMe = m.from === deviceId;
+        var isMe = isMyMessage(m);
         var row = el('div', 'msg-row ' + (isMe ? 'me' : 'other'));
 
         var avatar = el('div', 'avatar', firstChar(m.nick));
@@ -856,6 +876,77 @@
         if (scroll !== false) scrollToBottom();
     }
 
+    /** store 传 false 表示这条来自本地历史，不再写回存储 */
+    function appendMessage(m, scroll, store) {
+        renderMessage(m, scroll);
+        if (store !== false) {
+            msgStore.push(m);
+            while (msgStore.length > MSG_STORE_LIMIT) msgStore.shift();
+            schedulePersist();
+        }
+    }
+
+    // ==================== 本地历史与位置 ====================
+    function historyKey() { return 'cfp2p_msgs_v1_' + roomKey; }
+    function scrollKey() { return 'cfp2p_scroll_v1_' + roomKey; }
+
+    function schedulePersist() {
+        if (persistTimer) return;
+        persistTimer = setTimeout(function () {
+            persistTimer = null;
+            saveHistory();
+        }, 400);
+    }
+
+    function saveHistory() {
+        if (!roomKey) return;
+        try {
+            localStorage.setItem(historyKey(), JSON.stringify(msgStore.slice(-MSG_STORE_LIMIT)));
+        } catch (e) { /* 本地存储满时忽略，不影响聊天 */ }
+    }
+
+    function loadHistory() {
+        if (!roomKey) return [];
+        try {
+            var raw = localStorage.getItem(historyKey());
+            if (!raw) return [];
+            var arr = JSON.parse(raw);
+            if (!Array.isArray(arr)) return [];
+            // 历史消息没有本次会话 id，恢复时按持久身份判断归属
+            return arr.filter(function (m) {
+                return m && typeof m.text === 'string';
+            }).map(function (m) {
+                return { id: m.id, from: m.from, nick: m.nick, text: m.text, ts: m.ts, sid: null };
+            });
+        } catch (e) { return []; }
+    }
+
+    function saveScroll() {
+        if (!roomKey) return;
+        try {
+            var fromBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
+            localStorage.setItem(scrollKey(), String(Math.max(0, Math.round(fromBottom))));
+        } catch (e) { /* ignore */ }
+    }
+
+    function restoreScroll() {
+        var v = parseInt(localStorage.getItem(scrollKey()) || '0', 10);
+        if (isNaN(v) || v < 0) v = 0;
+        requestAnimationFrame(function () {
+            if (v <= 0) {
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+            } else {
+                messagesEl.scrollTop = Math.max(0, messagesEl.scrollHeight - messagesEl.clientHeight - v);
+            }
+        });
+    }
+
+    var scrollSaveTimer = null;
+    messagesEl.addEventListener('scroll', function () {
+        if (scrollSaveTimer) clearTimeout(scrollSaveTimer);
+        scrollSaveTimer = setTimeout(saveScroll, 300);
+    });
+
     function scrollToBottom() {
         requestAnimationFrame(function () {
             messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -876,7 +967,8 @@
         var ok = mqtt.publish(msgTopic, JSON.stringify({
             t: 'msg',
             id: id,
-            from: deviceId,
+            from: myUid,
+            sid: sessionId,
             nick: nickname,
             text: text,
             ts: ts
@@ -888,7 +980,7 @@
         msgInput.value = '';
         autoResize();
         updateSendBtn();
-        appendMessage({ id: id, from: deviceId, nick: nickname, text: text, ts: ts }, true);
+        appendMessage({ id: id, from: myUid, sid: sessionId, nick: nickname, text: text, ts: ts }, true);
     }
 
     function autoResize() {
@@ -918,6 +1010,7 @@
     function enterCommunity() {
         joined = true;
         var key = fnv1a64(FIXED_COMMUNITY);
+        roomKey = key;
         msgTopic = TOPIC_PREFIX + key + '/msg';
         presTopic = TOPIC_PREFIX + key + '/presence';
 
@@ -930,6 +1023,15 @@
         msgInput.value = '';
         autoResize();
         updateSendBtn();
+        localStorage.removeItem(LS_LOGOUT);
+
+        // 恢复上次的聊天记录与阅读位置
+        var saved = loadHistory();
+        msgStore = saved.slice();
+        if (saved.length > 0) {
+            saved.forEach(function (m) { renderMessage(m, false); });
+            restoreScroll();
+        }
 
         headerTitle.textContent = '社区聊天';
         headerStatus.textContent = '连接中…';
@@ -949,6 +1051,9 @@
 
     function leaveCommunity() {
         joined = false;
+        // 记住"主动退出"，下次打开不再自动回到聊天
+        try { localStorage.setItem(LS_LOGOUT, '1'); } catch (e) { /* ignore */ }
+        saveHistory();
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
         clearInterval(presenceTimer);
@@ -959,7 +1064,7 @@
         if (old) {
             if (old.connected) {
                 try {
-                    old.publish(presTopic, JSON.stringify({ t: 'leave', id: deviceId }));
+                    old.publish(presTopic, JSON.stringify({ t: 'leave', id: sessionId }));
                 } catch (e) { /* ignore */ }
             }
             setTimeout(function () { old.close(); }, 200);
@@ -1036,7 +1141,7 @@
         }
 
         body.appendChild(el('div', 'sheet-section', '在线成员（' + (online.length + 1) + '）'));
-        addItem(deviceId, nickname, true, true);
+        addItem(myUid, nickname, true, true);
         online.forEach(function (p) { addItem(p.id, p.nick, false, true); });
 
         if (offline.length > 0) {
@@ -1124,7 +1229,7 @@
     function sendLeaveBeacon() {
         if (joined && mqtt && mqtt.connected) {
             try {
-                mqtt.publish(presTopic, JSON.stringify({ t: 'leave', id: deviceId }));
+                mqtt.publish(presTopic, JSON.stringify({ t: 'leave', id: sessionId }));
             } catch (e) { /* ignore */ }
         }
     }
@@ -1134,6 +1239,11 @@
     // 输入框初始状态
     autoResize();
     updateSendBtn();
+
+    // 记住过昵称、且上次不是主动退出 → 直接回到聊天，并恢复本机聊天记录与位置
+    if (nickname && localStorage.getItem(LS_LOGOUT) !== '1') {
+        enterCommunity();
+    }
 })();
 </script>
 </body>
