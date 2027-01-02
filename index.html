@@ -853,9 +853,9 @@
     }
 
     // ==================== 图片与文件 ====================
-    var MAX_FILE_BYTES = 5 * 1024 * 1024;   // 单文件上限 5MB（受公共服务器中转能力限制）
-    var CHUNK_BYTES = 64 * 1024;            // 分片大小
-    var IMG_MAX_SIDE = 1600;                // 图片最长边
+    var MAX_FILE_BYTES = 1024 * 1024;       // 单文件上限 1MB（公共服务器实测约 20KB/s）
+    var CHUNK_BYTES = 64 * 1024;            // 分片大小（再大会严重卡顿）
+    var IMG_MAX_SIDE = 1280;                // 图片最长边
     var fileStore = new Map();              // fileId -> File（发送方持有，删了就取不到）
     var downloads = new Map();              // fileId -> 接收中的分片
 
@@ -933,10 +933,10 @@
                     cv.height = h;
                     cv.getContext('2d').drawImage(img, 0, 0, w, h);
                     URL.revokeObjectURL(url);
-                    var q = 0.72;
+                    var q = 0.65;
                     var out = cv.toDataURL('image/jpeg', q);
-                    while (out.length > 420000 && q > 0.34) {
-                        q -= 0.12;
+                    while (out.length > 130000 && q > 0.34) {
+                        q -= 0.1;
                         out = cv.toDataURL('image/jpeg', q);
                     }
                     resolve(out);
@@ -962,7 +962,7 @@
     function sendAsFile(file) {
         if (!file) return;
         if (file.size > MAX_FILE_BYTES) {
-            toast('文件太大，最多 5 MB');
+            toast('文件太大，最多 1 MB（公共服务器较慢）');
             return;
         }
         var fileId = randId();
