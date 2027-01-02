@@ -1068,10 +1068,38 @@
         next();
     }
 
+    function abortDownload(fileId, msg) {
+        var d = downloads.get(fileId);
+        if (!d) return;
+        if (d.timer) clearTimeout(d.timer);
+        downloads.delete(fileId);
+        toast(msg || '传输中断，请重试');
+        d.btn.disabled = false;
+        d.btn.textContent = '重试';
+        d.bar.style.display = 'none';
+        d.inner.style.width = '0';
+    }
+
     function finishDownload(fileId) {
         var d = downloads.get(fileId);
         if (!d || d.done) return;
         d.done = true;
+        if (d.timer) clearTimeout(d.timer);
+
+        // 缺任何一片都算失败，避免保存出坏文件
+        var missing = 0;
+        for (var k = 0; k < (d.total || 0); k++) {
+            if (!d.chunks[k]) missing++;
+        }
+        if (d.total && missing > 0) {
+            downloads.delete(fileId);
+            toast('传输中断（丢包 ' + missing + ' 片），请重试');
+            d.btn.disabled = false;
+            d.btn.textContent = '重试';
+            d.bar.style.display = 'none';
+            d.inner.style.width = '0';
+            return;
+        }
 
         var parts = [];
         for (var i = 0; i < d.chunks.length; i++) {
@@ -1134,6 +1162,9 @@
             var pct = dl.total ? Math.min(100, Math.round(dl.received * 100 / dl.total)) : 0;
             if (dl.inner) dl.inner.style.width = pct + '%';
             if (dl.btn) dl.btn.textContent = pct + '%';
+            // 每收到一片就重置超时：20 秒没有任何新片视为中断
+            if (dl.timer) clearTimeout(dl.timer);
+            dl.timer = setTimeout(function () { abortDownload(obj.id, '传输中断（对方离线或网络不稳），请重试'); }, 20000);
             if (dl.total && dl.received >= dl.total) finishDownload(obj.id);
         } else if (obj.t === 'fend') {
             if (obj.to && obj.to !== sessionId && obj.to !== myUid) return;
